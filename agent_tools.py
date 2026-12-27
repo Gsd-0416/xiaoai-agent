@@ -18,6 +18,14 @@ SWITCH_PROP = tuple(CONFIG["switch_prop"])  # 默认 (2, 1): Switch Status (bool
 SPEAKER_DID = str(CONFIG["speaker_did"])
 XIAOAI_DIRECTIVE_ACTION = tuple(CONFIG["speaker_directive_action"])  # 执行文本指令
 
+# 加湿器 deerma.humidifier.jsqs（可选，config.json 里配了 humidifier_did 才启用）
+HUMIDIFIER_DID = str(CONFIG.get("humidifier_did") or "")
+HUMIDIFIER_POWER_PROP = (2, 1)      # Switch Status (bool)
+HUMIDIFIER_FAN_PROP = (2, 5)        # Fan Level: 1-3 挡, 4=恒湿
+HUMIDIFIER_TARGET_PROP = (2, 6)     # Target Humidity: 40-80
+HUMIDIFIER_HUMIDITY_PROP = (3, 1)   # Relative Humidity
+HUMIDIFIER_TEMP_PROP = (3, 7)       # Temperature
+
 TOOLS = [
     republic.Tool(
         name="bedroom_light",
@@ -71,6 +79,36 @@ TOOLS = [
             "required": ["text"],
         },
     ),
+    republic.Tool(
+        name="humidifier_power",
+        description="开关加湿器。用户说打开/关闭加湿器、加湿器开一下时调用。",
+        parameters={
+            "type": "object",
+            "properties": {
+                "on": {"type": "boolean", "description": "true = 打开，false = 关闭"}
+            },
+            "required": ["on"],
+        },
+    ),
+    republic.Tool(
+        name="humidifier_status",
+        description="查询加湿器状态：开关、当前湿度、室温、目标湿度、风速。",
+        parameters={"type": "object", "properties": {}},
+    ),
+    republic.Tool(
+        name="humidifier_set",
+        description="设置加湿器的目标湿度（40-80）和/或风速（1-3 挡，4=恒湿模式）。",
+        parameters={
+            "type": "object",
+            "properties": {
+                "target_humidity": {"type": "integer", "description": "目标湿度 40-80"},
+                "fan_level": {
+                    "type": "integer",
+                    "description": "风速挡位 1-3，或 4 表示恒湿模式",
+                },
+            },
+        },
+    ),
 ]
 
 _service = None
@@ -115,6 +153,12 @@ def describe_call(call) -> str:
     if call.name == "xiaoai_ask":
         text = str(args.get("text") or "").strip()
         return f"正在问小爱：{text}。" if text else "正在问小爱。"
+    if call.name == "humidifier_power":
+        return "正在打开加湿器。" if args.get("on") else "正在关闭加湿器。"
+    if call.name == "humidifier_status":
+        return "正在查看加湿器。"
+    if call.name == "humidifier_set":
+        return "正在设置加湿器。"
     return "正在使用工具。"
 
 
@@ -166,6 +210,64 @@ async def execute_tool(call) -> str:
         if answer:
             return "小爱的回答：" + answer
         return f"小爱没有回答（指令返回 {code}）"
+
+    if name == "humidifier_power":
+        if not HUMIDIFIER_DID:
+            return "未配置 humidifier_did（见 docs/knowledge-base.md）"
+        on = bool(args.get("on"))
+        code = await svc.miot_set_prop(HUMIDIFIER_DID, HUMIDIFIER_POWER_PROP, on)
+        if code in (0, 1):
+            return "已把加湿器" + ("打开" if on else "关闭")
+        return f"操作失败（错误码 {code}）"
+
+    if name == "humidifier_status":
+        if not HUMIDIFIER_DID:
+            return "未配置 humidifier_did（见 docs/knowledge-base.md）"
+        try:
+            power = await svc.miot_get_prop(HUMIDIFIER_DID, HUMIDIFIER_POWER_PROP)
+            hum = await svc.miot_get_prop(HUMIDIFIER_DID, HUMIDIFIER_HUMIDITY_PROP)
+            temp = await svc.miot_get_prop(HUMIDIFIER_DID, HUMIDIFIER_TEMP_PROP)
+            target = await svc.miot_get_prop(HUMIDIFIER_DID, HUMIDIFIER_TARGET_PROP)
+            fan = await svc.miot_get_prop(HUMIDIFIER_DID, HUMIDIFIER_FAN_PROP)
+        except Exception as exc:  # noqa: BLE001
+            return f"读取失败: {exc}"
+        fan_names = {1: "1挡", 2: "2挡", 3: "3挡", 4: "恒湿模式"}
+        return (
+            f"加湿器{'开着' if power else '关着'}，当前湿度 {hum}%，室温 {temp} 度，"
+            f"目标湿度 {target}%，风速 {fan_names.get(fan, fan)}"
+        )
+
+    if name == "humidifier_set":
+        if not HUMIDIFIER_DID:
+            return "未配置 humidifier_did（见 docs/knowledge-base.md）"
+        msgs = []
+        th = args.get("target_humidity")
+        if th is not None:
+            try:
+                th = max(40, min(80, int(th)))
+                code = await svc.miot_set_prop(HUMIDIFIER_DID, HUMIDIFIER_TARGET_PROP, th)
+                msgs.append(
+                    f"目标湿度设为 {th}%" if code in (0, 1) else f"设置目标湿度失败（{code}）"
+                )
+            except Exception as exc:  # noqa: BLE001
+                msgs.append(f"设置目标湿度出错: {exc}")
+        fl = args.get("fan_level")
+        if fl is not None:
+            try:
+                fl = int(fl)
+                if 1 <= fl <= 4:
+                    code = await svc.miot_set_prop(HUMIDIFIER_DID, HUMIDIFIER_FAN_PROP, fl)
+                    name_map = {1: "1挡", 2: "2挡", 3: "3挡", 4: "恒湿模式"}
+                    msgs.append(
+                        f"风速设为{name_map[fl]}"
+                        if code in (0, 1)
+                        else f"设置风速失败（{code}）"
+                    )
+                else:
+                    msgs.append("风速只能是 1-4")
+            except Exception as exc:  # noqa: BLE001
+                msgs.append(f"设置风速出错: {exc}")
+        return "；".join(msgs) if msgs else "没有可设置的参数"
 
     return f"未知工具: {name}"
 

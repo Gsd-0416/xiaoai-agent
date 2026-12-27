@@ -12,6 +12,7 @@
 | speaker_did | 小爱音箱的 miotDID（MIoT 指令用） | 同上 | `miservice mina` 输出第二列 |
 | switch_did | 卧室开关的 did | 同上 | `miservice list` 里的 did（model 是 xiaomi.switch.w1） |
 | switch_prop | 开关属性 [siid, piid] | 同上（默认 [2, 1]） | `miservice spec xiaomi.switch.w1` → Switch → Switch Status 的 iid 1 |
+| humidifier_did | 加湿器的 did（可选） | 同上 | `miservice list` 里 model 是 deerma.humidifier.jsqs 的那台 |
 | DeepSeek API Key | 调用大模型 | config.yaml 的 api_key，或环境变量 OPENAI_API_KEY | 阿里云百炼控制台 → API-KEY（用 DeepSeek 官方 key 就改 api_base） |
 
 ## 步骤
@@ -51,6 +52,7 @@ Windows 上是 C:\Users\<用户名>\.xiaoai-agent\config.json：
       "speaker_did": "……",
       "switch_did": "……",
       "switch_prop": [2, 1]
+  ,"humidifier_did": "……"
     }
 
 其余字段有默认值（speaker_tts_action 等），可以不写。
