@@ -1,0 +1,40 @@
+# xiaogpt 配置：小爱音箱 L05C（小爱音箱 Play 增强版） + 阿里云百炼 DeepSeek
+#
+# 用法：复制本文件为 config.yaml，填好 account / password 后运行 .\run.ps1
+
+hardware: L05C
+
+# 小米账号（手机号 / 邮箱 / 小米ID）和密码
+# 留空则会读取环境变量 MI_USER / MI_PASS
+account: ""
+password: ""
+
+# 设备 DID：一般留空即可，xiaogpt 会自动按 hardware 匹配
+mi_did: ""
+
+# L05C 的 ubus text_to_speech 不出声，用 MIoT 的 5-3 指令播报（已修 UA 绕过 -127）
+use_command: true
+# 抢在小爱原生回答前把它停掉
+mute_xiaoai: true
+# L05C 查询不到播放状态，流式模式用不了
+stream: false
+verbose: false
+
+# 大模型：OpenAI 兼容的 chat/completions 接口
+model: "openai:deepseek-v4.1-flash-1214"
+api_base: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+api_format: chat
+# 留空：run.ps1 会从 Codex 的 config.toml 读取 token 并注入 OPENAI_API_KEY
+api_key: ""
+
+prompt: "请用不超过100字的口语化中文简短回答，不要用列表、Markdown 或链接。"
+
+# 留空：配合 llm_all_patch.py，所有提问都交给大模型（也不再剥离前缀）
+keyword: []
+
+start_conversation: "开始持续对话"
+end_conversation: "结束持续对话"
+
+# 关掉深度思考，降低语音回复延迟（该端点已确认支持）
+gpt_options:
+  reasoning_effort: none

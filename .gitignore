@@ -1,0 +1,7 @@
+.venv/
+config.yaml
+__pycache__/
+*.pyc
+.mi.token
+data/
+*.log

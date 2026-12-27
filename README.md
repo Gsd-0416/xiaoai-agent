@@ -1,0 +1,70 @@
+# 小爱音箱 L05C → DeepSeek Agent
+
+把「小爱音箱 Play 增强版（L05C）」接入大模型（DeepSeek / 阿里云百炼），再手搓一个 agent：工具调用、长期记忆、状态播报、对话记录页面。
+
+> ⚠️ 非官方项目。改造音箱可能违反小米的服务条款，风险自担，仅供学习交流。
+
+## 它能做什么
+
+- 任何提问都交给大模型回答（不需要「请 / 帮我」开头）
+- 工具调用：开关卧室的灯、查灯的状态、让小爱原生执行指令（打开QQ音乐等）、向小爱原生提问并拿回它的回答
+- 长期记忆：data/agent_memory.md（Markdown，可直接编辑）；上下文上限 100 万 token，用到 50% 自动压缩成摘要
+- 语音播报状态：思考时说「让我想想。」，调工具时说「正在关闭卧室的灯。」
+- 打断小爱原生回答（MIoT 3-4 stop），避免「原生说完大模型又说」
+- 持续对话：说「开始持续对话」后可直接说话，8 秒没新问题会自动补唤醒
+- 本机网页 http://127.0.0.1:8000 看对话记录（每 3 秒自动刷新）
+
+## 目录结构
+
+| 文件 | 作用 |
+|---|---|
+| start.py | 启动入口：打补丁 → xiaogpt |
+| llm_all_patch.py | 核心补丁：全量走大模型、agent loop、记忆、播报、打断原生、补唤醒 |
+| agent_tools.py | 大模型可调用的工具（bedroom_light、bedroom_light_state、xiaoai_command、xiaoai_ask） |
+| agent_memory.py | 长期记忆读写 + 上下文估算 / 压缩判断 |
+| agent_config.py | 从 ~/.xiaoai-agent/config.json 读设备 DID 等私有信息 |
+| mi_ua_patch.py | 换掉 miservice 的 iOS UA（小米云 2026-11 起返回 -127 client withdraw） |
+| mi_records.py | 拉小米云端对话记录 + 合并本地问答日志 |
+| webui.py | 本机网页界面 |
+| show_records.py | 终端查看对话记录 |
+| config.yaml / config.example.yaml | xiaogpt 配置（账号、模型、提示词等） |
+| run.ps1 | 启动脚本（注入 OPENAI_API_KEY 后跑 start.py） |
+| docs/knowledge-base.md | 敏感信息怎么获取、放哪里 |
+| probe_*.py / smoke_*.py / set_volume.py | 诊断与测试的小脚本 |
+
+## 快速开始
+
+1. **环境**：Python 3.12（脚本是 PowerShell，Windows 上用；其它系统请自行改成 bash 命令）
+2. **克隆并安装依赖**
+
+       git clone <仓库地址>
+       cd xiaoai-agent
+       python -m venv .venv
+       .\.venv\Scripts\pip install "xiaogpt[locked]"
+
+3. **配置敏感信息**：按 [docs/knowledge-base.md](docs/knowledge-base.md) 获取并写入
+   `~/.xiaoai-agent/config.json`（设备 DID）和 `config.yaml`（小米账号、模型 key）
+4. **启动**
+
+       .\run.ps1                              # xiaogpt（带全部补丁）
+       .venv\Scripts\python.exe webui.py      # 网页界面（可选）
+
+5. **使用**：正常跟音箱说话即可；「开始持续对话」进入连续对话，「结束持续对话」退出。
+
+## 敏感信息
+
+仓库里**不包含**任何账号、token、设备 DID、API Key。所有敏感信息都在本机：
+
+- `~/.xiaoai-agent/config.json` —— 设备 DID
+- `config.yaml` —— 小米账号密码、模型 API key（已被 .gitignore 排除）
+- `~/.mi.token` —— 小米登录 token（自动生成）
+- `data/` —— 长期记忆和聊天日志（个人内容，不进仓库）
+
+获取方式见 [docs/knowledge-base.md](docs/knowledge-base.md)。
+
+## 说明 / 已知坑
+
+- 只适配 L05C（小爱音箱 Play 增强版）：L05C 不支持 ubus 的 TTS、player_get_status 恒为 2、查不到播放状态，所以用 MIoT 的 5-3 播报、3-4 打断、5-4 直达指令；其它型号需要在 agent_config 里改对应 action。
+- 小米云 2026-11 起把旧的 iOS UA 判成 client withdraw（-127），mi_ua_patch.py 换成了 Android 指纹（参考 xiaomi-home-mcp PR #1）。
+- 小米服务器的时间戳比本机慢约 75 秒，xiaoai_ask 里用「发指令前最新记录的 time」当基准来等回答。
+- L05C 没有官方的连续对话开关；持续对话靠每 8 秒补发一次唤醒指令（会说「在呢」）。
