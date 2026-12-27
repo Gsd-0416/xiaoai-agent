@@ -12,6 +12,7 @@ import mi_ua_patch  # noqa: F401
 from miservice import MiAccount, MiIOService
 
 from agent_config import CONFIG
+import dynamic_tools
 
 SWITCH_DID = str(CONFIG["switch_did"])
 SWITCH_PROP = tuple(CONFIG["switch_prop"])  # 默认 (2, 1): Switch Status (bool)
@@ -26,7 +27,7 @@ HUMIDIFIER_TARGET_PROP = (2, 6)     # Target Humidity: 40-80
 HUMIDIFIER_HUMIDITY_PROP = (3, 1)   # Relative Humidity
 HUMIDIFIER_TEMP_PROP = (3, 7)       # Temperature
 
-TOOLS = [
+BASE_TOOLS = [
     republic.Tool(
         name="bedroom_light",
         description=(
@@ -111,6 +112,70 @@ TOOLS = [
     ),
 ]
 
+# ---- 「学习」类元工具：看设备、查规格、自己写工具 ----
+BASE_TOOLS += [
+    republic.Tool(
+        name="miot_devices",
+        description="列出当前小米账号下的设备（did | model | name），用于发现新设备。",
+        parameters={"type": "object", "properties": {}},
+    ),
+    republic.Tool(
+        name="miot_spec",
+        description="查询某个设备型号的 MIoT 规格（服务/属性/动作的 siid、piid），写新工具前先看它。",
+        parameters={
+            "type": "object",
+            "properties": {
+                "model": {
+                    "type": "string",
+                    "description": "设备型号，例如 deerma.humidifier.jsqs",
+                }
+            },
+            "required": ["model"],
+        },
+    ),
+    republic.Tool(
+        name="create_tool",
+        description=(
+            "给自己新增一个工具（写 Python 代码，保存在 data/dynamic_tools/，立即生效）。"
+            "code 需要定义 async def run(args: dict) -> str；"
+            "可用 from agent_tools import _get_service 拿 MiIOService。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "工具名：小写字母/数字/下划线，至少 3 位",
+                },
+                "description": {"type": "string", "description": "工具描述（给未来自己看）"},
+                "parameters": {"type": "object", "description": "参数 JSON Schema"},
+                "code": {
+                    "type": "string",
+                    "description": "Python 代码，含 async def run(args) -> str",
+                },
+            },
+            "required": ["name", "description", "code"],
+        },
+    ),
+]
+
+_DYNAMIC: dict = {}
+
+
+def refresh_dynamic_tools() -> None:
+    global _DYNAMIC
+    _DYNAMIC = dynamic_tools.load_all()
+    TOOLS[:] = BASE_TOOLS + [
+        republic.Tool(
+            name=t["name"], description=t["description"], parameters=t["parameters"]
+        )
+        for t in _DYNAMIC.values()
+    ]
+
+
+TOOLS = list(BASE_TOOLS)
+refresh_dynamic_tools()
+
 _service = None
 
 # 我们自己发出去的指令会在云端生成对话记录，别让它再次触发大模型
@@ -159,6 +224,12 @@ def describe_call(call) -> str:
         return "正在查看加湿器。"
     if call.name == "humidifier_set":
         return "正在设置加湿器。"
+    if call.name == "miot_devices":
+        return "正在查看设备列表。"
+    if call.name == "miot_spec":
+        return "正在查设备规格。"
+    if call.name == "create_tool":
+        return "正在给自己学一个新工具。"
     return "正在使用工具。"
 
 
@@ -170,6 +241,13 @@ async def execute_tool(call) -> str:
     except Exception:
         args = {}
     svc = _get_service()
+
+    dyn = _DYNAMIC.get(name)
+    if dyn is not None:
+        try:
+            return str(await dyn["run"](args))
+        except Exception as exc:  # noqa: BLE001
+            return f"工具 {name} 执行出错: {exc!r}"
 
     if name == "bedroom_light":
         on = bool(args.get("on"))
@@ -268,6 +346,36 @@ async def execute_tool(call) -> str:
             except Exception as exc:  # noqa: BLE001
                 msgs.append(f"设置风速出错: {exc}")
         return "；".join(msgs) if msgs else "没有可设置的参数"
+
+    if name == "miot_devices":
+        try:
+            devices = await svc.device_list()
+        except Exception as exc:  # noqa: BLE001
+            return f"读取设备列表失败: {exc}"
+        return "\n".join(
+            f"{d.get('did')} | {d.get('model')} | {d.get('name')}" for d in devices
+        )
+
+    if name == "miot_spec":
+        model = str(args.get("model") or "").strip()
+        if not model:
+            return "缺少 model 参数"
+        try:
+            spec = await svc.miot_spec(model, "text")
+            return str(spec)[:4000]
+        except Exception as exc:  # noqa: BLE001
+            return f"查询规格失败: {exc}"
+
+    if name == "create_tool":
+        tname = str(args.get("name") or "").strip()
+        desc = str(args.get("description") or "").strip()
+        params = args.get("parameters") or {"type": "object", "properties": {}}
+        code = str(args.get("code") or "")
+        if tname in {t.name for t in BASE_TOOLS}:
+            return f"工具名 {tname} 与内置工具冲突，换个名字"
+        result = dynamic_tools.save_tool(tname, desc, params, code)
+        refresh_dynamic_tools()
+        return result
 
     return f"未知工具: {name}"
 

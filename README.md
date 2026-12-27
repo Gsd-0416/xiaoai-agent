@@ -25,8 +25,23 @@
 | `humidifier_power` | 开 / 关加湿器（MIoT 写 2-1） | 「把加湿器关掉」「打开加湿器」 |
 | `humidifier_status` | 查加湿器状态（开关 / 当前湿度 / 室温 / 目标湿度 / 风速） | 「加湿器现在湿度多少」 |
 | `humidifier_set` | 设目标湿度（40-80）/ 风速（1-3 挡，4=恒湿） | 「湿度设到 50」「加湿器开到三挡」 |
+| `miot_devices` | 列出账号下所有设备（did / model / name） | 「家里有哪些设备」 |
+| `miot_spec` | 查某设备型号的 MIoT 规格（服务 / 属性 / 动作的 siid、piid） | 模型写新工具前自用 |
+| `create_tool` | 模型自己写一个新工具（存 data/dynamic_tools/，立即生效） | 「把电视开关做成工具」 |
 
 模型会根据你的话自己决定调用哪个工具；调工具时会语音播报「正在…」。工具定义在 `agent_tools.py`，换设备就改 `agent_config.py` 读的 DID。
+
+## 自我学习（自造工具）
+
+遇到现有工具做不到的设备操作，模型可以自己学：
+
+1. `miot_devices` 看家里有哪些设备
+2. `miot_spec` 查这个型号的 MIoT 规格（属性 / 动作的 siid、piid）
+3. `create_tool` 写一个 Python 工具（`async def run(args) -> str`），保存到 `data/dynamic_tools/`，**当场生效**
+4. 调用它；失败了就再 `create_tool` 同名覆盖，改到能用为止
+
+动态工具只存在本机 `data/dynamic_tools/`（已被 .gitignore 排除），不会进仓库。
+注意：这是让模型执行自己写的 Python 代码，请自行评估风险。
 
 ## 目录结构
 

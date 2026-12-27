@@ -27,6 +27,18 @@ KEEP_AWAKE_INTERVAL = 8
 
 LLM_LOG = Path(__file__).resolve().parent / "data" / "chat_log.jsonl"
 
+CAPABILITY_HINT = (
+    "你有 miot_devices 可以查看家里有哪些设备，miot_spec 可以查某个设备型号的 MIoT 规格"
+    "（siid/piid）。如果现有工具做不到、但能用 MIoT 属性/动作实现，就用 create_tool "
+    "给自己写一个新工具（Python 代码，async def run(args) -> str；可用 "
+    "from agent_tools import _get_service 拿到 MiIOService）。"
+    "写完后立即可调用；写错了可以再 create_tool 覆盖修改。"
+    "MiIOService 常用 API：await svc.miot_get_prop(did, (siid, piid)) 读属性；"
+    "await svc.miot_set_prop(did, (siid, piid), value) 写属性；"
+    "await svc.miot_action(did, (siid, aiid), [参数]) 调动作；"
+    "await svc.device_list() 设备列表。"
+)
+
 
 def _need_ask_gpt(self, record) -> bool:
     if not record:
@@ -60,6 +72,7 @@ def _build_messages(self, state: dict, query: str):
     parts = [self.config.prompt or ""]
     if state.get("summary"):
         parts.append("以下是更早对话的要点摘要：\n" + state["summary"])
+    parts.append(CAPABILITY_HINT)
     sys_text = "\n\n".join(p for p in parts if p)
     messages = [republic.system(sys_text)] if sys_text else []
     for m in state.get("messages", []):
@@ -105,7 +118,7 @@ async def _agent_ask(self, query, **options):
     await _announce(self, "让我想想。")
     messages = _build_messages(self, state, query)
     response = await self.model.chat(messages, tools=TOOLS, **options)
-    for _ in range(4):
+    for _ in range(10):
         calls = response.message.tool_calls
         if not calls:
             break
@@ -118,7 +131,9 @@ async def _agent_ask(self, query, **options):
                 result = f"工具执行出错: {exc}"
             messages.append(republic.tool(call, result))
         response = await self.model.chat(messages, tools=TOOLS, **options)
-    text = response.text or ""
+    text = (response.text or "").strip()
+    if not text:
+        text = "这个操作我暂时没搞定：工具调用出了点问题，可以再试一次或换个说法。"
     state["messages"].append({"role": "user", "content": query})
     state["messages"].append({"role": "assistant", "content": text})
     agent_memory.save(state)
