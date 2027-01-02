@@ -6,3 +6,4 @@ __pycache__/
 data/
 *.log
 deploy/mac_ssh.py
+deploy/mcp_*
