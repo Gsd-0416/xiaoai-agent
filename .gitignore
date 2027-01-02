@@ -5,3 +5,4 @@ __pycache__/
 .mi.token
 data/
 *.log
+deploy/mac_ssh.py

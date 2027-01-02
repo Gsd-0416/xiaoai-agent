@@ -180,13 +180,18 @@ Chatbot.ask = _logged_ask
 
 
 async def _stop_if_xiaoai_is_playing(self):
-    """MIoT 3-4 (stop) 才能打断 L05C 的播报（实测 player_pause 无效），连发几次。"""
-    for _ in range(3):
-        try:
-            await miio_command(self.miio_service, self.config.mi_did, "3-4")
-        except Exception:
-            pass
-        await asyncio.sleep(0.15)
+    """打断小爱原生回答。
+
+    实测：3-4 (stop) 在回答播放时会返回错误 -704220008；player_pause 无效。
+    发 5-4 小爱同学（唤醒指令）能打断（会听到一声「在呢」）。
+    """
+    try:
+        wake_cmd = getattr(self.config, "wakeup_command", "5-4")
+        await miio_command(
+            self.miio_service, self.config.mi_did, f"{wake_cmd} 小爱同学 0"
+        )
+    except Exception:
+        pass
 
 
 MiGPT.stop_if_xiaoai_is_playing = _stop_if_xiaoai_is_playing
