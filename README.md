@@ -96,9 +96,24 @@
 
 获取方式见 [docs/knowledge-base.md](docs/knowledge-base.md)。
 
+## 记忆系统
+
+| 文件 | 作用 |
+|---|---|
+| `data/agent_memory.md` | 会话记忆：最近 20 轮 + 摘要；到 100 万 token 的 50% 或 200 条时自动压缩 |
+| `data/memory/daily/YYYY-MM-DD.md` | 每日会话总结（每天 00:00 后自动生成） |
+| `data/memory/entities.md` | 实体关系：家人 / 宠物 / 设备 / 偏好 |
+| `data/memory/index.md` | 记忆索引 |
+
+每天 00:00 之后 xiaogpt 进程里的定时任务会把「昨天」的对话总结成 daily 文档，再更新实体关系与索引。
+数据来自 chat_log + 云端记录（xiaogpt 当时没接住的也能补回来）。
+
+模型在 system prompt 里能拿到 `entities.md` + `index.md`，还可以用 `memory_search` 工具搜。
+手动跑：`.venv/bin/python memory_manager.py summarize|entities|index|all|search KEYWORD`
+
 ## 说明 / 已知坑
 
 - 只适配 L05C（小爱音箱 Play 增强版）：L05C 不支持 ubus 的 TTS、player_get_status 恒为 2、查不到播放状态，所以用 MIoT 的 5-3 播报、3-4 打断、5-4 直达指令；其它型号需要在 agent_config 里改对应 action。
 - 小米云 2026-11 起把旧的 iOS UA 判成 client withdraw（-127），mi_ua_patch.py 换成了 Android 指纹（参考 xiaomi-home-mcp PR #1）。
-- 小米服务器的时间戳比本机慢约 75 秒，xiaoai_ask 里用「发指令前最新记录的 time」当基准来等回答。
-- L05C 没有官方的连续对话开关；持续对话靠每 8 秒补发一次唤醒指令（会说「在呢」）。
+ - 小米服务器的时间戳比本机慢（实测从几十秒到十几分钟——音箱时钟会漂），所以 xiaoai_ask 用「发指令前最新记录的 time」当基准；xiaogpt 的 last_timestamp 也在启动时改成用云端最新记录时间。
+ - L05C 没有官方的连续对话开关；持续对话靠每 8 秒补发一次唤醒指令（会说「在呢」）。

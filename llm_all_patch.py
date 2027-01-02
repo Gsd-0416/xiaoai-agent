@@ -68,10 +68,27 @@ async def _announce(self, text: str) -> None:
         pass
 
 
+def _memory_context() -> str:
+    """长期记忆注入 system prompt：实体关系 + 记忆索引。"""
+    parts = []
+    try:
+        import memory_manager as mm
+        if mm.ENTITIES_PATH.exists():
+            parts.append("【长期记忆 · 实体关系】\n" + mm.ENTITIES_PATH.read_text(encoding="utf-8").strip()[:4000])
+        if mm.INDEX_PATH.exists():
+            parts.append("【长期记忆 · 索引】\n" + mm.INDEX_PATH.read_text(encoding="utf-8").strip()[:2000])
+    except Exception:
+        pass
+    return "\n\n".join(parts)
+
+
 def _build_messages(self, state: dict, query: str):
     parts = [self.config.prompt or ""]
     if state.get("summary"):
         parts.append("以下是更早对话的要点摘要：\n" + state["summary"])
+    mem = _memory_context()
+    if mem:
+        parts.append(mem)
     parts.append(CAPABILITY_HINT)
     sys_text = "\n\n".join(p for p in parts if p)
     messages = [republic.system(sys_text)] if sys_text else []
@@ -199,6 +216,19 @@ async def _keep_awake(self) -> None:
             pass
 
 
+async def _daily_memory_loop(self) -> None:
+    """每天 00:00 之后把「昨天」的会话总结成记忆（一天只做一次）。"""
+    while True:
+        try:
+            import memory_manager
+            msg = await memory_manager.run_scheduled()
+            if msg:
+                print("[memory] " + msg)
+        except Exception:
+            pass
+        await asyncio.sleep(600)
+
+
 async def _run_forever(self) -> None:
     # 修正 last_timestamp：云端记录的 time 用的是音箱时钟（比本机慢十几分钟），
     # 而 xiaogpt 默认用本机时间当起点，重启后这段时间的提问会被当成旧记录跳过。
@@ -211,10 +241,12 @@ async def _run_forever(self) -> None:
     except Exception:
         pass
     task = asyncio.create_task(_keep_awake(self))
+    mem_task = asyncio.create_task(_daily_memory_loop(self))
     try:
         await _orig_run_forever(self)
     finally:
         task.cancel()
+        mem_task.cancel()
 
 
 MiGPT.run_forever = _run_forever

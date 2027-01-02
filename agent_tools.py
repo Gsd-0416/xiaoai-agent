@@ -157,6 +157,17 @@ BASE_TOOLS += [
             "required": ["name", "description", "code"],
         },
     ),
+    republic.Tool(
+        name="memory_search",
+        description="在长期记忆（每日总结 / 实体关系 / 记忆索引）和会话记忆里搜索关键字。",
+        parameters={
+            "type": "object",
+            "properties": {
+                "keyword": {"type": "string", "description": "要搜的关键字"}
+            },
+            "required": ["keyword"],
+        },
+    ),
 ]
 
 _DYNAMIC: dict = {}
@@ -229,6 +240,8 @@ def describe_call(call) -> str:
         return "正在查设备规格。"
     if call.name == "create_tool":
         return "正在给自己学一个新工具。"
+    if call.name == "memory_search":
+        return "正在翻记忆。"
     return "正在使用工具。"
 
 
@@ -375,6 +388,13 @@ async def execute_tool(call) -> str:
         result = dynamic_tools.save_tool(tname, desc, params, code)
         refresh_dynamic_tools()
         return result
+
+    if name == "memory_search":
+        try:
+            import memory_manager
+            return memory_manager.search(str(args.get("keyword") or ""))
+        except Exception as exc:  # noqa: BLE001
+            return f"搜索失败: {exc}"
 
     return f"未知工具: {name}"
 
