@@ -60,6 +60,8 @@
 | run.ps1 | 启动脚本（注入 OPENAI_API_KEY 后跑 start.py） |
 | run.sh / webui.sh | macOS / Linux 的启动脚本 |
 | docs/deploy-mac.md | 部署到 Mac mini 的步骤 |
+| app.py | macOS 桌面应用（工具 / 会话记录 / 账号信息 / 小米设备） |
+| deploy/make_app.sh | 生成 /Applications/XiaoAiAgent.app |
 | deploy/com.xiaoai.agent.plist | macOS launchd 常驻配置模板 |
 | docs/knowledge-base.md | 敏感信息怎么获取、放哪里 |
 | probe_*.py / smoke_*.py / set_volume.py | 诊断与测试的小脚本 |
