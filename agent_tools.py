@@ -174,7 +174,6 @@ def refresh_dynamic_tools() -> None:
 
 
 TOOLS = list(BASE_TOOLS)
-refresh_dynamic_tools()
 
 _service = None
 
@@ -401,3 +400,5 @@ async def _wait_native_answer(text: str, baseline: float, timeout: float = 20.0)
                 if text in q or q in text or not q:
                     return r["answer"]
     return ""
+
+refresh_dynamic_tools()
