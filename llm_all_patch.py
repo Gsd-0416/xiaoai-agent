@@ -60,12 +60,27 @@ def _need_ask_gpt(self, record) -> bool:
 MiGPT.need_ask_gpt = _need_ask_gpt
 
 
-async def _announce(self, text: str) -> None:
-    """MIoT 5-3 播报一句状态提示。"""
+MUTE_VOLUME = 5    # 最低音量（L05C 下限就是 5，实测 5 已经听不见）
+SPEAK_VOLUME = 10  # 播报大模型回答时的音量
+
+
+async def _set_volume(self, volume: int) -> None:
     try:
-        await miio_command(self.miio_service, self.config.mi_did, f"5-3 {text}")
+        await self.miio_service.miot_set_prop(self.config.mi_did, (2, 1), int(volume))
     except Exception:
         pass
+
+
+async def _announce(self, text: str) -> None:
+    """MIoT 5-3 播报一句状态提示（临时升到 SPEAK_VOLUME，播完降回 MUTE_VOLUME）。"""
+    await _set_volume(self, SPEAK_VOLUME)
+    try:
+        await miio_command(self.miio_service, self.config.mi_did, f"5-3 {text}")
+        await asyncio.sleep(min(6.0, len(text) / 4.5 + 0.4))
+    except Exception:
+        pass
+    finally:
+        await _set_volume(self, MUTE_VOLUME)
 
 
 def _memory_context() -> str:
@@ -142,10 +157,16 @@ async def _agent_ask(self, query, **options):
         messages.append(response.message)
         for call in calls:
             await _announce(self, describe_call(call))
+            loud = call.name in ("xiaoai_command", "xiaoai_ask")
+            if loud:
+                await _set_volume(self, SPEAK_VOLUME)
             try:
                 result = await execute_tool(call)
             except Exception as exc:  # noqa: BLE001
                 result = f"工具执行出错: {exc}"
+            finally:
+                if loud:
+                    await _set_volume(self, MUTE_VOLUME)
             messages.append(republic.tool(call, result))
         response = await self.model.chat(messages, tools=TOOLS, **options)
     text = (response.text or "").strip()
@@ -178,25 +199,24 @@ async def _logged_ask(self, query, **options):
 
 Chatbot.ask = _logged_ask
 
+_orig_speak = MiGPT.speak
+
+
+async def _speak(self, text_stream):
+    """播报大模型回答前后切换音量（静音原生 ↔ 能听见）。"""
+    await _set_volume(self, SPEAK_VOLUME)
+    try:
+        await _orig_speak(self, text_stream)
+    finally:
+        await _set_volume(self, MUTE_VOLUME)
+
+
+MiGPT.speak = _speak
+
 
 async def _stop_if_xiaoai_is_playing(self):
-    """打断小爱原生回答。
-
-    实测：3-4 (stop) 在回答播放时会返回错误 -704220008；player_pause 无效。
-    发 5-4 小爱同学（唤醒指令）能打断（会听到一声「在呢」）。
-    """
-    global _LAST_STOP_TS
-    now = time.time()
-    if now - _LAST_STOP_TS < 3.0:   # 同一轮问答只发一次（poll 和主循环都会调）
-        return
-    _LAST_STOP_TS = now
-    try:
-        wake_cmd = getattr(self.config, "wakeup_command", "5-4")
-        await miio_command(
-            self.miio_service, self.config.mi_did, f"{wake_cmd} 小爱同学 0"
-        )
-    except Exception:
-        pass
+    """让小爱原生回答「听不见」：把音量降到最低（5）。大模型播报前会临时升回去。"""
+    await _set_volume(self, MUTE_VOLUME)
 
 
 MiGPT.stop_if_xiaoai_is_playing = _stop_if_xiaoai_is_playing
@@ -251,6 +271,7 @@ async def _run_forever(self) -> None:
             self.last_timestamp = int(float(recs[0]["time"]) * 1000)
     except Exception:
         pass
+    await _set_volume(self, MUTE_VOLUME)
     task = asyncio.create_task(_keep_awake(self))
     mem_task = asyncio.create_task(_daily_memory_loop(self))
     try:
