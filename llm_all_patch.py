@@ -200,6 +200,16 @@ async def _keep_awake(self) -> None:
 
 
 async def _run_forever(self) -> None:
+    # 修正 last_timestamp：云端记录的 time 用的是音箱时钟（比本机慢十几分钟），
+    # 而 xiaogpt 默认用本机时间当起点，重启后这段时间的提问会被当成旧记录跳过。
+    try:
+        import mi_records
+
+        recs = await asyncio.to_thread(mi_records.fetch_records, 1)
+        if recs:
+            self.last_timestamp = int(float(recs[0]["time"]) * 1000)
+    except Exception:
+        pass
     task = asyncio.create_task(_keep_awake(self))
     try:
         await _orig_run_forever(self)
