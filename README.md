@@ -58,6 +58,9 @@
 | show_records.py | 终端查看对话记录 |
 | config.yaml / config.example.yaml | xiaogpt 配置（账号、模型、提示词等） |
 | run.ps1 | 启动脚本（注入 OPENAI_API_KEY 后跑 start.py） |
+| run.sh / webui.sh | macOS / Linux 的启动脚本 |
+| docs/deploy-mac.md | 部署到 Mac mini 的步骤 |
+| deploy/com.xiaoai.agent.plist | macOS launchd 常驻配置模板 |
 | docs/knowledge-base.md | 敏感信息怎么获取、放哪里 |
 | probe_*.py / smoke_*.py / set_volume.py | 诊断与测试的小脚本 |
 
