@@ -185,6 +185,11 @@ async def _stop_if_xiaoai_is_playing(self):
     实测：3-4 (stop) 在回答播放时会返回错误 -704220008；player_pause 无效。
     发 5-4 小爱同学（唤醒指令）能打断（会听到一声「在呢」）。
     """
+    global _LAST_STOP_TS
+    now = time.time()
+    if now - _LAST_STOP_TS < 3.0:   # 同一轮问答只发一次（poll 和主循环都会调）
+        return
+    _LAST_STOP_TS = now
     try:
         wake_cmd = getattr(self.config, "wakeup_command", "5-4")
         await miio_command(
@@ -195,6 +200,7 @@ async def _stop_if_xiaoai_is_playing(self):
 
 
 MiGPT.stop_if_xiaoai_is_playing = _stop_if_xiaoai_is_playing
+_LAST_STOP_TS = 0.0
 
 
 async def _silent_do_tts(self, value):
