@@ -7,3 +7,4 @@ data/
 *.log
 deploy/mac_ssh.py
 deploy/mcp_*
+docs/local-macmini.md
