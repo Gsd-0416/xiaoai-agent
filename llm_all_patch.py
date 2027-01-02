@@ -214,6 +214,19 @@ async def _speak(self, text_stream):
 MiGPT.speak = _speak
 
 
+_orig_init_all_data = MiGPT.init_all_data
+
+
+async def _init_all_data(self, *args, **kwargs):
+    # 登录、初始化完成后，先把音量降到最低（静音原生）
+    result = await _orig_init_all_data(self, *args, **kwargs)
+    await _set_volume(self, MUTE_VOLUME)
+    return result
+
+
+MiGPT.init_all_data = _init_all_data
+
+
 async def _stop_if_xiaoai_is_playing(self):
     """让小爱原生回答「听不见」：把音量降到最低（5）。大模型播报前会临时升回去。"""
     await _set_volume(self, MUTE_VOLUME)
